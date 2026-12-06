@@ -490,14 +490,18 @@ HLE(sceAtrac3plus, sceAtracSetLoopNum) {
 	RET(0);
 }
 
-// Frames still to decode before the end (-1: looping forever, -2: all decoded and no loop).
+// Frames the game can still decode from the data it has added, as on the PSP (see PPSSPP's
+// Atrac::RemainingFrames): -1 (ALLDATA_IS_ON_MEMORY) only when the whole file sits in the buffer,
+// -2 (NONLOOP_STREAM_DATA_IS_ON_MEMORY) when a non-looping stream has added all of its data, otherwise
+// the number of frames buffered. The game refills a stream (GetStreamDataInfo / AddStreamData) only
+// when this runs low.
 HLE(sceAtrac3plus, sceAtracGetRemainFrame) {
 	Atrac *a = atrac_get(ARG(0));
 	if (!a) { RET(ATRAC_BAD_ID); return; }
-	int spf = a->at3plus ? 2048 : 1024;
-	s64 left = (s64)a->totalSamples - a->decodedSamples;
-	int frames = left > 0 ? (int)((left + spf - 1) / spf) : 0;
-	if (a->loopNum < 0) frames = -1;
+	int frames;
+	if (a->allLoaded) frames = -1;
+	else if (a->loopNum == 0 && a->streamPos >= a->dataEnd()) frames = -2;
+	else frames = (int)(a->avail / a->blockAlign);
 	if (ARG(1)) SW(ARG(1), (u32)frames);
 	RET(0);
 }
